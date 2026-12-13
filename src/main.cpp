@@ -22,7 +22,13 @@
 #include "gdfu_radio_settings.h"
 #include "oled_schedule.h"
 #include "standby_button.h"
-#if defined(PROXY_RADIO_SX1276)
+#if defined(PROXY_RADIO_LR1110)
+#include "lr1110_backend.h"
+#define RADIO_STATUS_OK SX1262_OK
+#define RADIO_STATUS_TIMEOUT SX1262_ERR_TIMEOUT
+#define RADIO_STATUS_BUSY SX1262_ERR_BUSY
+#define RADIO_STATUS_CRC SX1262_ERR_CRC
+#elif defined(PROXY_RADIO_SX1276)
 #include "sx1276.h"
 #define RADIO_STATUS_OK SX1276_OK
 #define RADIO_STATUS_TIMEOUT SX1276_ERR_TIMEOUT
@@ -66,7 +72,19 @@
 #define DEBUG_PRINTLN(...) do {} while (0)
 #endif
 
-#if defined(PROXY_RADIO_SX1276)
+#if defined(PROXY_RADIO_LR1110)
+#define PIN_NSS 39
+#define PIN_BUSY 41
+#define PIN_DIO1 42
+#define PIN_NRST 45
+#define PIN_SCK 40
+#define PIN_MOSI 47
+#define PIN_MISO 38
+#define PIN_OLED_RST -1
+#define PIN_OLED_SCL 6
+#define PIN_OLED_SDA 7
+#define PIN_USER_BUTTON 0
+#elif defined(PROXY_RADIO_SX1276)
 #define PIN_NSS 18
 #define PIN_BUSY SX1276_PIN_NC
 #define PIN_DIO1 26
@@ -112,7 +130,17 @@
 #endif
 #define OLED_ADDR 0x3C
 
-#if defined(PROXY_RADIO_SX1276)
+#if defined(PROXY_RADIO_LR1110)
+#define RADIO_SET_CONFIG lr1110_set_config
+#define RADIO_INIT lr1110_init
+#define RADIO_SLEEP lr1110_sleep
+#define RADIO_SEND_START lr1110_send_start
+#define RADIO_SEND_POLL lr1110_send_poll
+#define RADIO_START_RECEIVE lr1110_start_receive
+#define RADIO_POLL_IRQ lr1110_poll_irq
+#define RADIO_READ_RECEIVED lr1110_read_received
+#define RADIO_CONFIG_TYPE SX1262Config
+#elif defined(PROXY_RADIO_SX1276)
 #define RADIO_SET_CONFIG sx1276_set_config
 #define RADIO_INIT sx1276_init
 #define RADIO_SLEEP sx1276_sleep
@@ -728,6 +756,9 @@ bool decodeAirFrame(const uint8_t *fifo, size_t len, gdfu_frame_t *out) {
 }
 
 int reinitRadio(uint8_t profile) {
+#if defined(PROXY_RADIO_LR1110)
+    if (profile != GDFU_PROFILE_ID_915) return SX1262_ERR_PARAM;
+#endif
     const uint32_t frequency = profileFrequencyHz(profile);
     const RADIO_CONFIG_TYPE config = {
         {PIN_NSS, PIN_NRST, PIN_BUSY, PIN_DIO1, PIN_SCK, PIN_MOSI, PIN_MISO},
@@ -1809,15 +1840,22 @@ void setup() {
 #endif
     DEBUG_PRINTLN("[BOOT] holds released");
 
+#if !defined(PROXY_RADIO_LR1110)
     pinMode(PIN_USER_BUTTON, INPUT_PULLUP);
+#endif
 #if defined(BOARD_HELTEC_V3)
     pinMode(PIN_VEXT, OUTPUT);
     digitalWrite(PIN_VEXT, LOW);
     delay(10);
 #endif
+#if !defined(PROXY_RADIO_LR1110)
     initOled();
+#endif
     DEBUG_PRINTLN("[BOOT] NVS");
     loadRadioSettings();
+#if defined(PROXY_RADIO_LR1110)
+    active_profile = GDFU_PROFILE_ID_915;
+#endif
     gdfu_proxy_init(&proxy_state);
     DEBUG_PRINTLN("[BOOT] radio");
     [[maybe_unused]] int initState = reinitRadio(active_profile);
@@ -1879,7 +1917,12 @@ void setup() {
         service->createCharacteristic(CHAR_FILE_STATUS_UUID, BLECharacteristic::PROPERTY_READ);
     pCharFileStorage =
         service->createCharacteristic(CHAR_FILE_STORAGE_UUID, BLECharacteristic::PROPERTY_READ);
-    fileReady = LittleFS.begin(true, "/littlefs", 4, "spiffs");
+    fileReady = LittleFS.begin(
+#if defined(PROXY_RADIO_LR1110)
+        false,
+#else
+        true,
+#endif "/littlefs", 4, "spiffs");
     DEBUG_SERIAL("[BOOT] file storage: %s\n", fileReady ? "ok" : "mount failed");
     gdfu_upload_init(&upload);
     fileRecoverReplacement();
@@ -1898,7 +1941,9 @@ void setup() {
 }
 
 void loop() {
+#if !defined(PROXY_RADIO_LR1110)
     serviceStandbyButton();
+#endif
 
     // Refresh the DISCOVERY characteristic every second: its payload bakes in
     // per-entry TTLs at publish time, so without a periodic republish a BLE
