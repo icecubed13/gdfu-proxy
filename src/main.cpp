@@ -504,6 +504,10 @@ void showBootSplash() {
 }
 
 void initOled() {
+#if defined(PROXY_RADIO_LR1110)
+    // M9 has an SPI TFT, not the SSD1306 OLED used by existing boards.
+    return;
+#endif
     DEBUG_PRINTLN("[OLED] reset pin");
 #if PIN_OLED_RST >= 0
     pinMode(PIN_OLED_RST, OUTPUT);
@@ -1848,9 +1852,7 @@ void setup() {
     digitalWrite(PIN_VEXT, LOW);
     delay(10);
 #endif
-#if !defined(PROXY_RADIO_LR1110)
     initOled();
-#endif
     DEBUG_PRINTLN("[BOOT] NVS");
     loadRadioSettings();
 #if defined(PROXY_RADIO_LR1110)
