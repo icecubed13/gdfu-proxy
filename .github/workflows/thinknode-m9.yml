@@ -1,0 +1,29 @@
+name: Experimental ThinkNode M9 proxy
+on:
+  push:
+    branches: [feature/thinknode-m9-proxy]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install platformio
+      - name: Host tests
+        run: python3 -m unittest discover -s tests -p 'test_*.py'
+      - name: Build M9
+        run: pio run -e thinknode_m9_proxy
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-m9-proxy-NOT-HARDWARE-VALIDATED
+          path: |
+            .pio/build/thinknode_m9_proxy/firmware.bin
+            .pio/build/thinknode_m9_proxy/firmware-merged.bin
+            .pio/build/thinknode_m9_proxy/partitions.bin
+          include-hidden-files: true
+          if-no-files-found: error
