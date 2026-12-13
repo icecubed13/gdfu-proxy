@@ -1922,7 +1922,8 @@ void setup() {
         false,
 #else
         true,
-#endif "/littlefs", 4, "spiffs");
+#endif
+        "/littlefs", 4, "spiffs");
     DEBUG_SERIAL("[BOOT] file storage: %s\n", fileReady ? "ok" : "mount failed");
     gdfu_upload_init(&upload);
     fileRecoverReplacement();
